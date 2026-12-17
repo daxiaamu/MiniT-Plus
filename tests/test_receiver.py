@@ -68,6 +68,21 @@ class ReceiverTests(unittest.TestCase):
         self.assertFalse(self.rx.driving)
         self.hw.motors.stop.assert_any_call(2)
 
+    def test_tp1_neutral_handshake_and_pitch_timeout(self):
+        for seq in range(1, 6):
+            self.tick(("TP1:%d:0:0:0:0:86" % seq).encode())
+            self.rx.sock.sendto.assert_called_with(("TP1:%d:-1:1" % seq).encode(), PEER)
+        self.hw.motors.set_speed.assert_not_called()
+        self.hw.servos.set_speed.assert_not_called()
+        self.tick(b"TP1:6:0:-200:45:0:86")
+        self.assertTrue(self.rx.driving)
+        self.hw.servos.set_speed.assert_called_with(1, 45)
+        self.tick(b"TP1:7:0:-200:-45:0:86")
+        self.hw.servos.set_speed.assert_called_with(1, -45)
+        self.tick(delay=350)
+        self.assertFalse(self.rx.driving)
+        self.hw.servos.set_speed.assert_called_with(1, 0)
+
     def test_aux(self):
         self.tick(ZERO, ZERO, b"TP1:1:0:0:0:0:86")
         self.rx.sock.sendto.assert_called_once_with(b"TP1:1:-1:1", PEER)

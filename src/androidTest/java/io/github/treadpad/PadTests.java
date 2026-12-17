@@ -78,15 +78,34 @@ public final class PadTests extends Instrumentation implements Pad.Actions {
         tap(824,27);
         tap(640,27);
         tap(810,27);
-        check(!pad.editing() && !pad.panel.swapKeys && pad.panel.names[1].equals("炮塔旋转"));
+        check(!pad.editing() && !pad.panel.swapKeys && pad.panel.names[1].equals("炮塔俯仰"));
+        store.edit().clear().putString("label.1","炮塔旋转").commit();
+        check(new Panel(store).names[Panel.ROCKER].equals("炮塔俯仰"));
+        store.edit().putString("label.1","自定义升降").commit();
+        check(new Panel(store).names[Panel.ROCKER].equals("自定义升降"));
+        pad.panel.reversePitch=true;
+        pad.panel.copy().save(store);
+        pad.panel=new Panel(store);
+        check(pad.panel.reversePitch);
+        touch(0,650,94);
+        check(pad.command().turret==-45);
+        touch(2,720,94);
+        check(pad.command().idle());
+        touch(2,790,94);
+        check(pad.command().turret==45);
+        touch(1,790,94);
+        check(pad.command().idle());
+        pad.panel.reversePitch=false;
         check(pad.panel.names[0].equals("飞盘发射") && !pad.panel.brick);
         android.content.SharedPreferences defaults=getTargetContext().getSharedPreferences("test_minit",0);
         defaults.edit().clear().commit();
         Endpoint first=new Endpoint(defaults);
-        check(first.type==Endpoint.AUTO && first.port==6188 && first.host.equals("192.168.4.1"));
+        check(first.type==Endpoint.MINI && first.port==6188 && first.host.equals("192.168.4.1"));
         new Endpoint("192.168.4.1",6188,Endpoint.BRICK).save(defaults.edit());
         check(new Endpoint(defaults).type==Endpoint.BRICK);
-        Endpoint ep=new Endpoint("10.2.3.1",8080,Endpoint.FOUR);
+        defaults.edit().putInt("protocol",1).commit();
+        check(new Endpoint(defaults).type==Endpoint.MINI);
+        Endpoint ep=new Endpoint("10.2.3.1",8080,Endpoint.MINI);
         check(ep.reachable(new byte[]{10,2,3,7},24));
         check(!ep.reachable(new byte[]{10,2,1,7},24));
         check(!ep.reachable(new byte[]{10,2,3,1},24));
@@ -126,14 +145,38 @@ public final class PadTests extends Instrumentation implements Pad.Actions {
         }
     }
 
+    private void checkSignal() throws IOException {
+        check(Pad.Signal.of(false,Link.LIVE,-40)==Pad.Signal.OFFLINE);
+        check(Pad.Signal.of(true,Link.OFF,-40)==Pad.Signal.OFFLINE);
+        check(Pad.Signal.of(true,Link.STARTING,-60)==Pad.Signal.OFFLINE);
+        check(Pad.Signal.of(true,Link.LIVE,-55)==Pad.Signal.EXCELLENT);
+        check(Pad.Signal.of(true,Link.LIVE,-56)==Pad.Signal.GOOD);
+        check(Pad.Signal.of(true,Link.LIVE,-67)==Pad.Signal.GOOD);
+        check(Pad.Signal.of(true,Link.LIVE,-68)==Pad.Signal.WEAK);
+        check(Pad.Signal.of(true,Link.LIVE,-78)==Pad.Signal.WEAK);
+        check(Pad.Signal.of(true,Link.LIVE,-79)==Pad.Signal.NONE);
+        check(Pad.Signal.of(true,Link.LIVE,0)==Pad.Signal.NONE);
+        check(Pad.Signal.of(true,Link.LIVE,-127)==Pad.Signal.NONE);
+        pad.wifi=true;
+        pad.state=Link.LIVE;
+        for (int rssi:new int[]{-45,-60,-73,-83}) {
+            pad.rssi=rssi;
+            render("signal"+rssi,1280,720);
+        }
+        pad.rssi=0;
+        pad.wifi=false;
+        pad.state=Link.OFF;
+    }
+
     private void verify() throws Exception {
         pad=new Pad(getTargetContext(),this);
         pad.phone=78;
+        checkSignal();
         render("preview",1744,800);
         render("compact",1280,720);
         pad.layout(0,0,880,400);
-        check(new String(Drive.ZERO.packet(-1),StandardCharsets.US_ASCII).equals("SRV1500150015001500#"));
-        pad.state=Link.BASIC;
+        check(new String(Drive.ZERO.packet(1),StandardCharsets.US_ASCII).equals("TP1:1:0:0:0:0:86"));
+        pad.state=Link.LIVE;
         touch(0,160,155);
         check(pad.command().idle());
         touch(1,160,155);
@@ -170,7 +213,7 @@ public final class PadTests extends Instrumentation implements Pad.Actions {
         check(pad.command().idle());
         for (int i=-10;i<=10;i++) for (int j=-10;j<=10;j++) {
             Drive d=Drive.mix(1,0,i/10f,j/10f,0,65,false,false,0,0,86);
-            check(Math.abs(d.steer)+Math.abs(d.throttle)<=325 && d.packet(-1).length==20);
+            check(Math.abs(d.steer)+Math.abs(d.throttle)<=325 && d.packet(1).length<64);
         }
         layoutChecks();
         tenChannels();
@@ -266,53 +309,36 @@ public final class PadTests extends Instrumentation implements Pad.Actions {
         }
     }
 
-    private void udp(int protocol, boolean replyEnabled) throws Exception {
-        boolean enhanced=protocol==Endpoint.AUTO && replyEnabled, four=protocol==Endpoint.FOUR;
+    private void udp(boolean replyEnabled, boolean dropHeartbeat) throws Exception {
         try (DatagramSocket server=new DatagramSocket(0,InetAddress.getLoopbackAddress())) {
             server.setSoTimeout(1800);
-            Link link=new Link(getTargetContext(),server.getLocalPort(),new Endpoint("192.168.4.1",6188,protocol));
+            Link link=new Link(getTargetContext(),server.getLocalPort(),
+                    new Endpoint("192.168.4.1",6188,Endpoint.MINI));
             try {
                 Drive motion=new Drive(-130,-180,45,158,86);
                 link.start();
                 int moving=0;
-                for (int i=0;i<25 && moving<3;i++) {
-                    link.update(motion);
+                boolean stopped=false;
+                for (int i=0;i<36;i++) {
+                    if (!dropHeartbeat || moving<3) link.update(motion);
                     DatagramPacket packet=new DatagramPacket(new byte[128],128);
                     server.receive(packet);
                     String data=new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII);
-                    if (data.startsWith("TP1:")) {
-                        check(protocol==Endpoint.AUTO);
-                        String[] fields=data.split(":");
-                        if (enhanced) {
-                            byte[] reply=("TP1:"+fields[1]+":62:1").getBytes(StandardCharsets.US_ASCII);
-                            server.send(new DatagramPacket(reply,reply.length,packet.getSocketAddress()));
-                        }
-                        if (!fields[2].equals("0")) {
-                            check(enhanced && link.state==Link.LIVE && link.auxiliary);
-                            check(data.endsWith(":-130:-180:45:158:86"));
-                            moving++;
-                        }
-                    } else if (!data.equals("SRV1500150015001500#")) {
-                        check(!enhanced && link.state==Link.BASIC && link.auxiliary==four);
-                        check(data.equals(four ? "SRV1370132020002000#" : "SRV1370132015001500#"));
+                    check(data.startsWith("TP1:"));
+                    if (data.endsWith(":0:0:0:0:86")) {
+                        if (link.state==Link.OFF) { stopped=true; break; }
+                    } else {
+                        check(replyEnabled && link.state==Link.LIVE && link.auxiliary);
+                        check(data.endsWith(":-130:-180:45:158:86"));
                         moving++;
                     }
+                    if (replyEnabled && (moving<3 || dropHeartbeat)) {
+                        byte[] reply=("TP1:"+data.split(":")[1]+":-1:1").getBytes(StandardCharsets.US_ASCII);
+                        server.send(new DatagramPacket(reply,reply.length,packet.getSocketAddress()));
+                    }
                 }
-                check(moving==3);
-                // TP1 loses its ACK stream, legacy loses UI heartbeats.
-                for (int i=0;i<20 && link.state!=Link.OFF;i++) {
-                    if (enhanced) link.update(motion);
-                    Thread.sleep(35);
-                }
-                check(link.state==Link.OFF);
-                boolean stopped=false;
-                for (int i=0;i<16 && !stopped;i++) {
-                    DatagramPacket packet=new DatagramPacket(new byte[128],128);
-                    server.receive(packet);
-                    String data=new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII);
-                    stopped=enhanced ? data.endsWith(":0:0:0:0:86") : data.equals("SRV1500150015001500#");
-                }
-                check(stopped);
+                check(stopped && link.state==Link.OFF);
+                check(replyEnabled ? moving>=3 : moving==0 && link.notice.contains("车端未响应"));
             } finally { link.close(); }
         }
     }
@@ -324,7 +350,7 @@ public final class PadTests extends Instrumentation implements Pad.Actions {
             catch(Throwable t) { result.putString("report",android.util.Log.getStackTraceString(t)); }
         });
         if (result.getString("report").startsWith("PASS")) {
-            try { udp(Endpoint.BASIC,false); udp(Endpoint.FOUR,false); udp(Endpoint.AUTO,true); udp(Endpoint.AUTO,false); brickUDP(true); brickUDP(false); result.putString("report","PASS "+checks); }
+            try { udp(true,false); udp(true,true); udp(false,false); brickUDP(true); brickUDP(false); result.putString("report","PASS "+checks); }
             catch(Throwable t) { result.putString("report",android.util.Log.getStackTraceString(t)); }
         }
         finish(result.getString("report").startsWith("PASS") ? -1 : 1,result);

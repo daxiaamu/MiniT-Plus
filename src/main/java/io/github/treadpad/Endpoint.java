@@ -4,14 +4,15 @@ import android.content.SharedPreferences;
 
 /** Numeric LAN address only. No DNS queries or mobile-data fallback. */
 final class Endpoint {
-    static final int BASIC=0, FOUR=1, AUTO=2, BRICK=3;
-    static final String[] OPTIONS={"V7RC · Mini T 履带","V7RC · 四通道兼容","Mini T 增强 · TP1 自动识别","CB1 · 十通道实验版"};
+    static final int MINI=0, BRICK=1;
+    static final String[] OPTIONS={"Mini T 车端增强模块","十通道桥接（实验性）"};
     final int type,port;
     final String host;
     final byte[] address=new byte[4];
 
+    // Preserve the stored IDs used by 0.4.0. Old single-direction modes migrate to Mini T.
     Endpoint(SharedPreferences p) {
-        this(p.getString("host","192.168.4.1"),p.getInt("port",6188),p.getInt("protocol",AUTO));
+        this(p.getString("host","192.168.4.1"),p.getInt("port",6188),p.getInt("protocol",2)==3 ? BRICK : MINI);
     }
 
     Endpoint(String host,int port,int type) {
@@ -43,6 +44,6 @@ final class Endpoint {
     }
 
     void save(SharedPreferences.Editor editor) {
-        editor.putString("host",host).putInt("port",port).putInt("protocol",type).apply();
+        editor.putString("host",host).putInt("port",port).putInt("protocol",type==BRICK ? 3 : 2).apply();
     }
 }

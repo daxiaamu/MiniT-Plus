@@ -63,24 +63,25 @@ class MiniTTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 convert(item)
 
-    def test_overlay_variants(self):
+    def test_overlay_and_unique_passwords(self):
         with TemporaryDirectory() as root:
             src = Path(root) / "stock.py"
             src.write_bytes(STOCK.encode())
-            for variant in ("tp1", "v7rc"):
+            for variant in ("first", "second"):
                 out = Path(root) / variant
-                with patch.object(sys, "argv", ["stage", str(src), str(out), "--variant", variant]):
+                with patch.object(sys, "argv", ["stage", str(src), str(out)]):
                     stage.main()
                     with self.assertRaises(FileExistsError):
                         stage.main()
                 self.assertEqual((out / "rc_main.original.py").read_bytes(), src.read_bytes())
-                self.assertEqual((out / "minit_v7rc.py").exists(), variant == "v7rc")
+                self.assertEqual({p.name for p in out.iterdir()}, {
+                    "rc_main.original.py", "rc_main.py", "minit_usb_drive.py", "minit_settings.py"})
                 driver = (out / "minit_usb_drive.py").read_text(encoding="utf-8")
-                self.assertEqual("TP1:" in driver, variant == "tp1")
+                self.assertIn("TP1:", driver)
                 for path in out.glob("*.py"):
                     ast.parse(path.read_text(encoding="utf-8"))
-            self.assertNotEqual((Path(root)/"tp1/minit_settings.py").read_bytes(),
-                                (Path(root)/"v7rc/minit_settings.py").read_bytes())
+            self.assertNotEqual((Path(root)/"first/minit_settings.py").read_bytes(),
+                                (Path(root)/"second/minit_settings.py").read_bytes())
 
     def test_no_double_install(self):
         for bad in (stage.patch(STOCK), stage_brick.patch(STOCK), "unexpected"):

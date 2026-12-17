@@ -54,8 +54,9 @@ final class Pad extends View {
         if (editing()) return Drive.ZERO;
         if (panel.brick)
             return panel.bind.frame(new float[]{sliders[0],lx,ly,sliders[1],rx,ry},buttons);
+        int pitch=panel.reversePitch ? -shoulder : shoulder;
         return Drive.mix(mode,lx,ly,rx,ry,limit,flipTurn,flipDrive,
-                shoulder>0 ? profile.positive : shoulder<0 ? profile.negative : 0,
+                pitch>0 ? profile.positive : pitch<0 ? profile.negative : 0,
                 pressed ? profile.down : 0,profile.up);
     }
 
@@ -153,6 +154,29 @@ final class Pad extends View {
         a.restore();
     }
 
+    enum Signal {
+        OFFLINE("未连接", SUB, 0),
+        NONE("信号无", 0xffff626c, 0),
+        WEAK("信号弱", 0xffffda55, 2),
+        GOOD("信号良好", 0xff65b4ff, 3),
+        EXCELLENT("信号优", 0xff53df91, 4);
+
+        final String text;
+        final int color, bars;
+        Signal(String text,int color,int bars) {
+            this.text=text;
+            this.color=color;
+            this.bars=bars;
+        }
+
+        static Signal of(boolean wifi,int state,int rssi) {
+            if (!wifi || state==Link.OFF || state==Link.STARTING) return OFFLINE;
+            if (rssi>=0 || rssi < -78) return NONE;
+            if (rssi>=-55) return EXCELLENT;
+            return rssi>=-67 ? GOOD : WEAK;
+        }
+    }
+
     private void header() {
         line(20,54,w-20,54,EDGE,1);
         if (editing()) {
@@ -175,20 +199,23 @@ final class Pad extends View {
         p.setTextSize(23);
         a.drawText("Mini T",64,35,p);
         a.restore();
-        int status=state==Link.LIVE ? LIME : state==Link.BASIC || state==Link.STARTING ? WARN : SUB;
+        int status=state==Link.LIVE ? LIME : state==Link.STARTING ? WARN : SUB;
         String title=switch(state) {
             case Link.LIVE -> "车端已确认";
-            case Link.BASIC -> "单向发送";
             case Link.STARTING -> "正在连接";
-            default -> wifi ? "Wi-Fi 就绪" : "未连接";
+            default -> wifi ? "Wi-Fi 就绪" : "";
         };
         float x=148*k+53;
-        box(x,27,106,31,16,PANEL,0);
-        dot(x-39,27,4,status,0);
-        label(title,x+7,27,14,status);
-        int bars=rssi==0 ? 0 : rssi>=-55 ? 4 : rssi>=-67 ? 3 : rssi>=-78 ? 2 : 1;
-        for (int i=0;i<4;i++) box(w-374+i*6,34-i*2,4,5+i*4,1,i<bars?LIME:STEEL,0);
-        label(rssi==0 ? "— dBm" : rssi+" dBm",w-312,27,14,TEXT);
+        if (!title.isEmpty()) {
+            box(x,27,106,31,16,PANEL,0);
+            dot(x-39,27,4,status,0);
+            label(title,x+7,27,14,status);
+        }
+        Signal level=Signal.of(wifi,state,rssi);
+        for (int i=0;i<4;i++)
+            box(w-372+i*6,34-i*2,4,5+i*4,1,i<level.bars?level.color:STEEL,0);
+        if (level==Signal.NONE) line(w-374,36,w-352,17,level.color,2);
+        label(level.text,w-313,27,14,level.color);
         battery(w-213,"手机",phone);
         line(w-148,15,w-148,39,EDGE,1);
         for (int i=0;i<3;i++) {
@@ -197,9 +224,11 @@ final class Pad extends View {
             dot(sx,y,3,BG,0);
             dot(sx,y,2.7f,TEXT,1.6f);
         }
-        box(w-56,27,81,34,11,DIAL,0);
-        pen(w-77,26,LIME);
-        label("编辑",w-44,27,15,TEXT);
+        box(w-56,27,42,36,11,DIAL,0);
+        a.save();
+        a.scale(1.23f,1.23f,w-56,27);
+        pen(w-56,27,LIME);
+        a.restore();
     }
 
     private float keyX(int key) {
@@ -301,8 +330,10 @@ final class Pad extends View {
             for (int i=-1;i<=1;i+=2) {
                 float x=rx+71*i;
                 int col=shoulder==-i ? BG : ink;
-                line(x-4*i,86,x+4*i,94,col,2.6f);
-                line(x-4*i,102,x+4*i,94,col,2.6f);
+                float tip=94+9*i;
+                line(x,94-9*i,x,tip,col,2.6f);
+                line(x-7,tip-7*i,x,tip,col,2.6f);
+                line(x+7,tip-7*i,x,tip,col,2.6f);
             }
             fit(panel.names[1],rx,94,16,114,ink);
             if (panel.hideRocker) line(rx-75,94,rx+75,94,WARN,2);
@@ -506,8 +537,7 @@ final class Pad extends View {
         }
         label(active ? "急 停" : wifi ? "开启遥控" : "连接 Wi-Fi",c+12,332,20,BG);
         String hint=switch(state) {
-            case Link.BASIC -> auxiliary ? "四通道 · 单向发送" : "V7RC · 仅履带";
-            case Link.LIVE -> panel.brick ? "十通道 · 已连接" : auxiliary ? "TP1 · 炮塔与发射可用" : "TP1 · 肩键已锁定";
+            case Link.LIVE -> panel.brick ? "十通道 · 已连接" : auxiliary ? "俯仰与发射可用" : "肩键已锁定";
             case Link.STARTING -> "请保持摇杆回中";
             default -> notice.isEmpty() ? "离线试控 · 不发送指令" : notice;
         };
@@ -543,7 +573,8 @@ final class Pad extends View {
             reset();
             if (x>w-99) actions.edit();
             else if (x>w-150) actions.settings();
-            else if (x>(w<800?122:148) && x<(w<800?229:254)) actions.wifi();
+            else if ((state==Link.OFF && x>w-388 && x<w-272) ||
+                    (wifi && x>(w<800?122:148) && x<(w<800?229:254))) actions.wifi();
             return;
         }
         if (state==Link.STARTING) return;

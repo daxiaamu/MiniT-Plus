@@ -191,6 +191,12 @@ public final class MainActivity extends Activity implements Pad.Actions {
                     id==Panel.BUTTON?draft.hideButton:draft.hideRocker);
             col.addView(hidden);
         }
+        CheckBox pitchReverse=new CheckBox(this);
+        if (!draft.brick && id==Panel.ROCKER) {
+            pitchReverse.setText("反转炮塔俯仰方向");
+            pitchReverse.setChecked(draft.reversePitch);
+            col.addView(pitchReverse);
+        }
         Bindings b=draft.bind;
         Spinner type=draft.brick && shoulder ? options(col,Bindings.TYPES,b.type[id]) : null;
         int base=shoulder?id*3:1+3*(id-Panel.LEFT);
@@ -229,6 +235,7 @@ public final class MainActivity extends Activity implements Pad.Actions {
             draft.rename(id,input.getText().toString());
             if (id==Panel.BUTTON) draft.hideButton=hidden.isChecked();
             if (id==Panel.ROCKER) draft.hideRocker=hidden.isChecked();
+            if (!draft.brick && id==Panel.ROCKER) draft.reversePitch=pitchReverse.isChecked();
             if (key) {
                 int bit=1<<(id-Panel.K1);
                 b.hidden=hidden.isChecked()?b.hidden|bit:b.hidden&~bit;
@@ -256,7 +263,7 @@ public final class MainActivity extends Activity implements Pad.Actions {
         EditText port=field(fields,Integer.toString(endpoint.port),"UDP 端口",5);
         port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         TextView hint=new TextView(this);
-        hint.setText("Mini T 默认使用 192.168.4.1 / UDP 6188。增强模式自动探测 TP1，未收到回执时仅控制履带。原厂车需先安装车端扩展。CB1 需单独安装十通道模块。");
+        hint.setText("先安装车端增强模块。连接车端 Wi-Fi（默认 ESP_ 开头），密码见 minit_settings.py 的 AP_PASSWORD。系统提示无互联网时选择继续使用。\n\n默认地址 192.168.4.1，UDP 端口 6188。返回主界面点「开启遥控」，等到「车端已确认」再操作。");
         fields.addView(hint);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("车端连接").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null).show();
@@ -306,7 +313,7 @@ public final class MainActivity extends Activity implements Pad.Actions {
                 "反转前进  ·  "+(pad.flipDrive?"开":"关"),"连接与按键说明"};
         if (brick) items=new String[]{items[0],items[1],"恢复十通道布局",items[6]};
         String title=Endpoint.OPTIONS[endpoint.type];
-        if (endpoint.type==Endpoint.AUTO) title+="\n发射 "+p.down+"°  ·  释放 "+p.up+"°";
+        if (endpoint.type==Endpoint.MINI) title+="\n发射 "+p.down+"°  ·  释放 "+p.up+"°";
         new AlertDialog.Builder(this).setTitle(title)
             .setItems(items,(dialog,item)->{
                 if (brick && item==2) {
@@ -328,8 +335,8 @@ public final class MainActivity extends Activity implements Pad.Actions {
                     case 3 -> prefs.edit().putBoolean("turn",pad.flipTurn=!pad.flipTurn).apply();
                     case 4 -> prefs.edit().putBoolean("drive",pad.flipDrive=!pad.flipDrive).apply();
                     case 5 -> new AlertDialog.Builder(this).setTitle("第一次使用")
-                            .setMessage(brick ? "十通道需在接收板安装 CB1 桥接模块。先关闭实体遥控器，连接专用热点。手机模拟 6 路模拟输入和 4 个按键，执行动作由接收板配置决定。\n\n点编辑可改名、调整端口、反向、设置三档开关。导入只读取遥控器布局。停止遥控不会自动撤销接收端自定义脚本产生的动作。\n\n已有 V7RC 或 TP1 设备请在车端连接中选择对应协议。首次操作前请固定设备，确保所有机构可安全动作。"
-                                    : "先取出飞盘，架空履带，关闭跟随程序，连接 Mini T 热点。选择增强模式，点开启遥控。显示 V7RC 时只能驾驶履带。\n\n单摇杆用左杆驾驶。分控用左杆控制前后、右杆转向。双履带用两杆分别控制左右履带。\n\nTP1 确认肩键可用后，右肩控制炮塔，左肩控制飞盘发射。先关闭实体遥控器，核对舵机角度。点急停结束手机遥控。")
+                            .setMessage(brick ? "十通道需在接收板安装 CB1 桥接模块。先关闭实体遥控器，连接专用热点。手机模拟 6 路模拟输入和 4 个按键，执行动作由接收板配置决定。\n\n点编辑可改名、调整端口、反向、设置三档开关。导入只读取遥控器布局。停止遥控不会自动撤销接收端自定义脚本产生的动作。\n\n首次操作前请固定设备，确保所有机构可安全动作。"
+                                    : "取出飞盘，架空履带，关闭实体遥控器。先安装车端增强模块，单独下发三档配置不能启用手机遥控。\n\n点「连接 Wi-Fi」或顶栏的「未连接」，选择车端热点。密码见 minit_settings.py 的 AP_PASSWORD。保留无互联网连接，返回 APP。\n\n在「车端连接」选 Mini T 车端增强模块，默认 192.168.4.1 / UDP 6188。点「开启遥控」，等待「车端已确认」。\n\n单摇杆用左杆驾驶。分控用左杆控制前后、右杆转向。双履带用两杆分别控制左右履带。\n\n肩键可用时，按住 ↑ 抬高炮塔，按住 ↓ 降低，松手停止。方向相反可点铅笔图标反转俯仰方向。左肩发射飞盘，使用前核对舵机角度。点急停结束手机遥控。")
                             .setPositiveButton("知道了",null).show();
                 }
             }).setNegativeButton("返回",null).show();

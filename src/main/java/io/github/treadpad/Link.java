@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 final class Link {
-    static final int OFF=0, STARTING=1, BASIC=2, LIVE=3;
+    static final int OFF=0, STARTING=1, LIVE=2;
     private volatile Endpoint endpoint;
     private final ConnectivityManager cm;
     private final android.net.wifi.WifiManager legacyWifi;
@@ -44,7 +44,7 @@ final class Link {
     // UI thread owns input. Even a stationary held stick needs a live UI heartbeat.
     synchronized void update(Drive motion) {
         if (state==LIVE && endpoint.type==Endpoint.BRICK) taps|=motion.keys() & ~command.keys();
-        command=state >= BASIC ? motion : Drive.ZERO;
+        command=state==LIVE ? motion : Drive.ZERO;
         pulse=SystemClock.elapsedRealtime();
     }
 
@@ -127,46 +127,26 @@ final class Link {
             if (state==OFF || socket==null) return;
             if (now-pulse>240 || now-lastSend>250) throw new IOException("Stale input");
             lastSend=now;
-            if (brick || endpoint.type==Endpoint.AUTO && state!=BASIC) receive(now);
-            if (brick) {
-                // A ten-channel session must never silently fall back to a vehicle protocol.
-                if (state==STARTING) {
-                    if (++warm>18) throw new IOException("No CB1 receiver");
-                    send(Drive.ZERO.brick(++seq));
-                    synchronized (this) {
-                        if (state==STARTING && acknowledged>=2 && warm>=5) state=LIVE;
-                    }
-                } else if (state==LIVE) {
-                    if (now-lastAck>300) throw new IOException("Missing CB1 reply");
-                    byte[] frame;
-                    synchronized (this) {
-                        if (state!=LIVE) return;
-                        frame=command.brick(++seq,taps);
-                        taps=0;
-                    }
-                    send(frame);
-                }
-                return;
-            }
+            receive(now);
             if (state==STARTING) {
-                // Both endpoints accept ordinary V7RC neutral. A TP1 neutral probe
-                // cannot be interpreted as motion by a legacy receiver.
-                if (endpoint.type!=Endpoint.AUTO || warm<3 || warm>=7 && acknowledged==0) send(Drive.ZERO.packet(-1));
-                else send(Drive.ZERO.packet(++seq));
+                // Send neutral only until the receiver confirms a recent sequence.
+                if (++warm>18) throw new IOException("No receiver reply");
+                send(brick ? Drive.ZERO.brick(++seq) : Drive.ZERO.packet(++seq));
                 synchronized (this) {
-                    if (++warm>=(endpoint.type==Endpoint.AUTO ? 11:5) && state==STARTING) {
-                        if (endpoint.type==Endpoint.FOUR) auxiliary=true;
-                        state=acknowledged>0 ? LIVE : BASIC;
-                    }
+                    if (state==STARTING && acknowledged>=2 && warm>=5) state=LIVE;
                 }
             } else if (state==LIVE) {
-                if (now-lastAck>300) throw new IOException("Lost telemetry");
-                send(command.packet(++seq));
-            } else if (state==BASIC) {
-                send(endpoint.type==Endpoint.FOUR ? command.fourChannels() : command.packet(-1));
+                if (now-lastAck>300) throw new IOException("Missing receiver reply");
+                byte[] frame;
+                synchronized (this) {
+                    if (state!=LIVE) return;
+                    frame=brick ? command.brick(++seq,taps) : command.packet(++seq);
+                    taps=0;
+                }
+                send(frame);
             }
         } catch (IOException | RuntimeException e) {
-            notice=brick && state==STARTING ? "十通道接收端未响应" : "通信中断，请重新连接";
+            notice=state==STARTING ? "车端未响应，请检查连接" : "通信中断，请重新连接";
             state=OFF;
             disconnect();
         }
@@ -200,7 +180,7 @@ final class Link {
             try {
                 for (int i=0;i<3;i++) send(brick
                         ? ("CB1:"+(++seq)+":STOP").getBytes(StandardCharsets.US_ASCII)
-                        : Drive.ZERO.packet(acknowledged>0 ? ++seq : -1));
+                        : Drive.ZERO.packet(++seq));
             } catch (IOException | RuntimeException ignored) { }
             socket.close();
         }

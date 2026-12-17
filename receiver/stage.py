@@ -50,8 +50,6 @@ def main():
     parser.add_argument("stock", type=Path, help="Your original app/rc_main.py backup")
     parser.add_argument("out", type=Path, help="A new local directory")
     parser.add_argument("--ssid", default="", help="Leave empty to retain the factory ESP_ name")
-    parser.add_argument("--variant", choices=("tp1", "v7rc"), default="tp1",
-                        help="Enhanced TP1 or the original Mini T Follow V7RC drive")
     args = parser.parse_args()
     if len(args.ssid.encode()) > 32:
         parser.error("SSID too long")
@@ -59,9 +57,6 @@ def main():
     args.out.mkdir(parents=True, exist_ok=False)
     shutil.copyfile(args.stock, args.out / "rc_main.original.py")
     source = Path(__file__).parent
-    if args.variant == "v7rc":
-        source /= "v7rc"
-        shutil.copyfile(source / "minit_v7rc.py", args.out / "minit_v7rc.py")
     shutil.copyfile(source / "minit_usb_drive.py", args.out / "minit_usb_drive.py")
     (args.out / "rc_main.py").write_text(entry, encoding="utf-8")
     settings = "AP_NAME = %r\nAP_PASSWORD = %r\n" % (args.ssid, secrets.token_hex(10))

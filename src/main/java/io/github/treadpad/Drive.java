@@ -62,16 +62,8 @@ final class Drive {
         if (inputs!=null) for (int v:inputs) if (v!=0) return false;
         return steer == 0 && throttle == 0 && turret == 0 && press == 0; }
 
-    byte[] fourChannels() {
-        // Rocker is momentary. The push button returns to centre on release.
-        int ch3=1500+Integer.signum(turret)*500;
-        int ch4=press==0 ? 1500 : 2000;
-        return ("SRV"+(1500+steer)+(1500+throttle)+ch3+ch4+"#").getBytes(StandardCharsets.US_ASCII);
-    }
-
     byte[] packet(int seq) {
-        String s = seq < 0 ? "SRV" + (1500 + steer) + (1500 + throttle) + "15001500#"
-                : "TP1:" + seq + ":" + steer + ":" + throttle + ":" + turret + ":" + press + ":" + release;
+        String s = "TP1:" + seq + ":" + steer + ":" + throttle + ":" + turret + ":" + press + ":" + release;
         return s.getBytes(StandardCharsets.US_ASCII);
     }
 }

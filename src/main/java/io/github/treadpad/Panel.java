@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 /** Logical controls retain their bindings when the user moves them. */
 final class Panel {
     static final int BUTTON=0, ROCKER=1, MODE=2, LEFT=5, RIGHT=6, TITLE=7, CH1=8, CH2=9;
-    static final String[] DEFAULT={"飞盘发射","炮塔旋转","单摇杆","分控","双履带",
+    static final String[] DEFAULT={"飞盘发射","炮塔俯仰","单摇杆","分控","双履带",
             "左摇杆","右摇杆","Mini T 履带车","转向","动力"};
     static final int K1=10;
     static final String[] BRICK={"左肩","右肩","","","","左摇杆","右摇杆","Mini T 十通道","","",
@@ -14,7 +14,7 @@ final class Panel {
     final boolean brick;
     final String[] names;
     String[] defaults() { return brick ? BRICK : DEFAULT; }
-    boolean swapKeys,swapSticks,hideButton,hideRocker;
+    boolean swapKeys,swapSticks,hideButton,hideRocker,reversePitch;
     int size=1;
 
     Panel() { this(false); }
@@ -25,6 +25,10 @@ final class Panel {
         this(brick);
         bind.read(prefs);
         for (int i=0;i<names.length;i++) rename(i,prefs.getString("label."+i,defaults()[i]));
+        // Version 0.4.0 persisted default labels when any layout edit was saved.
+        if (!brick && !prefs.contains("reversePitch") && names[ROCKER].equals("炮塔旋转"))
+            names[ROCKER]=DEFAULT[ROCKER];
+        reversePitch=prefs.getBoolean("reversePitch",false);
         swapKeys=prefs.getBoolean("swapKeys",false);
         swapSticks=prefs.getBoolean("swapSticks",false);
         hideButton=prefs.getBoolean("hideButton",false);
@@ -40,6 +44,7 @@ final class Panel {
         p.swapSticks=swapSticks;
         p.hideButton=hideButton;
         p.hideRocker=hideRocker;
+        p.reversePitch=reversePitch;
         p.size=size;
         return p;
     }
@@ -55,6 +60,6 @@ final class Panel {
         for (int i=0;i<names.length;i++) e.putString("label."+i,names[i]);
         e.putBoolean("swapKeys",swapKeys).putBoolean("swapSticks",swapSticks)
                 .putBoolean("hideButton",hideButton).putBoolean("hideRocker",hideRocker)
-                .putInt("stickSize",size).apply();
+                .putBoolean("reversePitch",reversePitch).putInt("stickSize",size).apply();
     }
 }
