@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.application' version '9.2.1'
+}
+
+android {
+    namespace 'io.github.treadpad'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'io.github.treadpad'
+        minSdk 28
+        targetSdk 36
+        versionCode 4
+        versionName '0.4.0'
+        testInstrumentationRunner 'io.github.treadpad.PadTests'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+android.sourceSets.androidTest.assets.srcDir('build/fixtures')
