@@ -6,14 +6,20 @@ MiniT-Plus 为 **CyberBrick Mini T（遥控迷你坦克）** 增加了三档驾�
 
 还没做车的话，先到原作页面下载打印文件、查看装配说明和原版遥控配置。
 
-| 项目组成 | 能做什么 |
-| --- | --- |
-| [一、改进版车端固件](#一改进版车端固件) | 用实体遥控器的三掷开关切换三种驾驶模式。安装 TP1 车端增强模块后，手机和车端之间可进行闭环通信 |
-| [二、Android 手机遥控 APP](#二android-手机遥控-app) | 通过车端 Wi-Fi 驾驶履带车、调整炮塔俯仰、发射飞盘，支持全屏双摇杆和自定义布局 |
+**[下载 Android 遥控 APP（APK）](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Remote-0.4.1.apk) · [下载改进版车端固件包（ZIP）](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Receiver-0.4.1.zip) · [v0.4.1 发布说明与校验值](https://github.com/daxiaamu/MiniT-Plus/releases/tag/v0.4.1)**
+
+只想用实体遥控器切换三种驾驶模式，下载车端包即可。想用手机遥控，请先安装车端增强模块，再安装 APK。两个文件都可以直接下载，无需克隆仓库或编译 Android 工程。
 
 ## 一、改进版车端固件
 
-保留 CyberBrick 底层固件、原机配对和实体遥控功能。车端的两项改进可以分别安装。仓库提供配置生成器和 MicroPython 扩展源码，使用你自己车辆的原版文件生成安装包。
+[下载 MiniT-Receiver-0.4.1.zip](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Receiver-0.4.1.zip) · [安装与恢复指南](receiver/README.md)
+
+下载到电脑并解压，打开 `MiniT-Receiver/receiver/README.md`。车端包保留 CyberBrick 底层固件、原机配对和实体遥控功能。请用 Python 3.9 或更高版本，根据自己的原版文件生成配置或安装文件。不要将 ZIP 整包写入接收板。
+
+| 要使用的功能 | 需要准备 | 安装方式 |
+| --- | --- | --- |
+| 实体遥控器三档驾驶 | Mini T 原版项目 JSON | 生成三档配置，用官方客户端下发 |
+| 手机遥控和通信闭环 | 本车原始 `/app/rc_main.py` 备份 | 生成增强模块和入口文件，通过 USB 安装 |
 
 ### 三掷开关切换驾驶模式
 
@@ -36,6 +42,10 @@ APP 发送带序号的控制指令，车端接收后返回对应序号和肩键�
 只下发三档 JSON 不会开启手机控制。TP1 已完成软件测试，实车上的舵机方向、无线共存和断流停车仍需验证。
 
 ## 二、Android 手机遥控 APP
+
+[下载 MiniT-Remote-0.4.1.apk](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Remote-0.4.1.apk) · Android 9 及以上 · [连接步骤](#app-如何连接车端)
+
+在手机上打开下载的 APK，按系统提示安装。首次公开版使用独立发布签名。若已安装早期调试版，请先记下自定义布局和参数，再卸载调试版并安装发布版。卸载会清除应用本地数据。
 
 ![Mini T 遥控器分控模式](docs/controller.png)
 

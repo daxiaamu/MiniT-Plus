@@ -1,12 +1,16 @@
 # Mini T 车端安装与恢复
 
+[下载车端固件包 v0.4.1](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Receiver-0.4.1.zip) · [下载 Android 遥控 APP](https://github.com/daxiaamu/MiniT-Plus/releases/download/v0.4.1/MiniT-Remote-0.4.1.apk)
+
+解压后在包含 `receiver` 文件夹的 `MiniT-Receiver` 目录打开终端。本文所有命令都从这个目录运行，需要 Python 3.9 或更高版本，无需额外安装依赖。只想用三掷开关时可直接跳到[实体遥控器三档驾驶](#实体遥控器三档驾驶)。
+
 改进版车端固件保留 CyberBrick 底层固件。实体遥控器的三掷开关由三档配置控制，手机遥控的通信闭环由 TP1 增强模块提供。两项可以分别安装。需要手机操作时请参看 [APP 连接步骤](../README.md#app-如何连接车端)。运行生成器只会写本地文件。请先拔掉动力电池、取出飞盘，用 USB 备份自己的接收板文件系统，保存原版 `/app/rc_main.py`、`rc_config`、原有模块和设置。确认设备从这个入口加载，检查同名 .mpy 的加载优先级。
 
 适用硬件为参考 Mini T 双履带接线，MOTOR1 右履带、MOTOR2 左履带、PWM1 速度舵机控制炮塔升降（俯仰）、PWM2 角度舵机控制飞盘发射。保留原机配对和有效项目配置。只有与参考控制循环匹配的原始入口才能生成。没有原版入口时不要借用其他车辆的文件。
 
 ## 从原厂入口生成车端程序
 
-将原机入口备份为 `backup/app/rc_main.py`。在仓库根目录运行下面的命令，将增强模块和改进后的入口生成到新目录 `build/tp1`。
+将原机入口备份为 `backup/app/rc_main.py`。运行下面的命令，将增强模块和改进后的入口生成到新目录 `build/tp1`。
 
 ```sh
 python receiver/stage.py backup/app/rc_main.py build/tp1
